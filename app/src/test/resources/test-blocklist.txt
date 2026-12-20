@@ -1,0 +1,6 @@
+# Synthetic test entries only. These documentation-reserved .test names are not
+# real advertising, tracking, phishing, or malware indicators.
+advertising ads.demo.test
+tracking metrics.demo.test
+phishing login-check.demo.test
+malware payload.demo.test

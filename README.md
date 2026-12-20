@@ -2,11 +2,11 @@
 
 ScamShield NG is a native Android network-security application project intended to provide local VPN-based filtering without an external VPN server or paid APIs.
 
-## Milestone 1 status
+## Milestone 2A status
 
-This milestone establishes a Kotlin Android project, a basic status screen, user-controlled VPN-service lifecycle foundation, unit tests, and build documentation.
+This milestone adds a local UDP DNS filtering path over Android `VpnService`. The VPN installs only two host routes: synthetic IPv4 and IPv6 DNS resolver endpoints. It does not install a default route or route arbitrary destination traffic through the TUN. The app reports DNS filtering active only after a syntactically valid DNS query has been processed and a response written back to the TUN.
 
-**Important:** Packet forwarding, DNS filtering, ad blocking, scam-domain blocking, tracker blocking, and malware detection are not implemented. The service does not establish a TUN interface. The ON/OFF control starts and stops the Android VPN service foundation after Android's VPN consent flow; it does not mean traffic is protected. This avoids creating a non-functional tunnel that could interrupt connectivity.
+The engine parses a single-question DNS message, normalizes its domain, applies local allow/block rules (allowlist wins), returns NXDOMAIN for blocked domains, and forwards other queries to DNS servers advertised by the active underlying network. The upstream UDP socket is protected from the VPN route. An unavailable or invalid upstream response returns SERVFAIL. No browsing history is persisted or sent to ScamShield.
 
 ## Requirements
 
@@ -35,19 +35,22 @@ The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Architecture
 
-- `MainActivity`: native Android status screen and ON/OFF service control.
-- `core/ProtectionState.kt`: pure protection-state model that prevents a running service from being mistaken for active filtering.
-- `vpn/ScamShieldVpnService.kt`: Android `VpnService` lifecycle and foreground notification foundation. No TUN interface or packet engine is created.
-- `app/src/test`: JVM unit tests for protection-state behavior.
-- The app reconciles the persisted VPN service flag with Android's live service state on resume and clears it on stop, revoke, and destroy.
+- `core`: protection state and VPN lifecycle reconciliation.
+- `dns`: bounded DNS question parsing, response validation, response construction, IPv4/IPv6 UDP packet parsing, and checksum generation.
+- `filtering`: IDN-aware domain normalization and exact/subdomain allow/block matching.
+- `blocklists`: explicit local rule-file import and durable add/remove operations for custom blocks and allows.
+- `vpn`: DNS packet processor and Android `VpnService` TUN integration. Only UDP port 53 addressed to the two synthetic resolver IPs is supported.
+- `app/src/test`: JVM tests use synthetic `.test` domains and constructed packets; they do not represent live threat intelligence or device network tests.
 
-## Privacy and networking
+Local rules live in the app-private `files/blocklists/rules.txt` file. Supported lines are `advertising domain`, `tracking domain`, `phishing domain`, `malware domain`, `custom domain`, `allow domain`, plain domains (custom blocks), and standard `0.0.0.0 domain [domain ...]` hosts entries. There is no bundled production blocklist. `app/src/test/resources/test-blocklist.txt` contains only documentation-reserved `.test` names and is not included in the app.
 
-- No external VPN server is configured.
-- No paid API or third-party network service is used.
-- This milestone does not capture, inspect, redirect, or block network traffic.
-- The app must not claim protection until a real packet-processing and filtering implementation is added and tested.
+Rule files are read only when explicitly imported by the user or updated through the local rule API. No lists are downloaded automatically. The parser and repository are designed so a future, explicitly invoked update source can supply validated rule content; no remote update client is implemented.
 
-## Next milestone
+## VPN limitations and safety
 
-Implement and test a real local packet-processing path, safe DNS handling, fail-safe behavior, configurable blocklists, and verification that allowed traffic continues to work while blocked domains are denied.
+- No external VPN server, paid API, analytics, or telemetry is used. Allowed DNS query contents are necessarily sent to the DNS resolver configured by the current network; that resolver can observe them.
+- Only IPv4/IPv6 UDP DNS sent to the VPN-provided synthetic resolver endpoints is handled. Other destination traffic is not routed into the VPN. Unsupported or malformed packets to those endpoints are explicitly logged and rejected.
+- DNS-over-HTTPS, DNS-over-TLS, applications using hardcoded DNS servers, non-UDP DNS, fragmented DNS packets, and unsupported DNS label encodings are not filtered. Android/app behavior can therefore bypass this engine.
+- Forwarded DNS uses the underlying network's advertised UDP resolver. Resolver changes while the VPN is running may require restarting ScamShield to refresh the upstream list. If all upstreams fail, DNS requests receive SERVFAIL; the app does not fall back to an unfiltered resolver.
+- Android requires VPN consent and can revoke it at any time. The service clears its state and closes the TUN on revoke, stop, or destruction. A start failure does not create an active-protection status.
+- Unit tests exercise packet parsing and generated replies only. **No live Android device/emulator DNS traffic test has been performed here; do not treat this implementation as demonstrated real-world network protection until such testing confirms permitted queries resolve and blocked queries are denied without affecting ordinary connectivity.**
