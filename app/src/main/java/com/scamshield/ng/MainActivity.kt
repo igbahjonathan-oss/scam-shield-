@@ -13,21 +13,12 @@ import android.widget.TextView
 import com.scamshield.ng.core.ProtectionState
 import com.scamshield.ng.vpn.ScamShieldVpnService
 
+@Suppress("DEPRECATION")
 class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var detailText: TextView
     private lateinit var serviceSwitch: Switch
     private var waitingForVpnConsent = false
-
-    private val vpnConsentLauncher =
-        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
-            waitingForVpnConsent = false
-            if (result.resultCode == RESULT_OK) startFoundationService()
-            else {
-                serviceSwitch.isChecked = false
-                refreshStatus()
-            }
-        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +31,17 @@ class MainActivity : Activity() {
         refreshStatus()
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != VPN_REQUEST_CODE) return
+        waitingForVpnConsent = false
+        if (resultCode == RESULT_OK) startFoundationService()
+        else {
+            serviceSwitch.isChecked = false
+            refreshStatus()
+        }
+    }
+
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -50,32 +52,42 @@ class MainActivity : Activity() {
             )
         }
         val title = TextView(this).apply {
-            text = "ScamShield NG"; textSize = 28f
+            text = "ScamShield NG"
+            textSize = 28f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
         val subtitle = TextView(this).apply {
-            text = "Local network security foundation"; textSize = 15f
+            text = "Local network security foundation"
+            textSize = 15f
             setPadding(0, dp(8), 0, dp(28))
         }
         statusText = TextView(this).apply {
-            textSize = 20f; setTypeface(null, android.graphics.Typeface.BOLD)
+            textSize = 20f
+            setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(0, dp(12), 0, dp(12))
         }
         detailText = TextView(this).apply {
-            textSize = 14f; setPadding(0, 0, 0, dp(24))
+            textSize = 14f
+            setPadding(0, 0, 0, dp(24))
         }
         serviceSwitch = Switch(this).apply {
-            text = "Run VPN foundation service"; textSize = 16f
+            text = "Run VPN foundation service"
+            textSize = 16f
             setOnCheckedChangeListener { _, checked ->
                 if (checked) requestVpnConsentAndStart() else stopFoundationService()
             }
         }
         val warning = TextView(this).apply {
             text = "IMPORTANT: Traffic filtering is not implemented yet. Turning on this service does not block ads, scams, trackers, or other network traffic. Your normal network connection is not routed through a new VPN tunnel in this milestone."
-            textSize = 14f; setPadding(0, dp(28), 0, 0)
+            textSize = 14f
+            setPadding(0, dp(28), 0, 0)
         }
-        root.addView(title); root.addView(subtitle); root.addView(statusText)
-        root.addView(detailText); root.addView(serviceSwitch); root.addView(warning)
+        root.addView(title)
+        root.addView(subtitle)
+        root.addView(statusText)
+        root.addView(detailText)
+        root.addView(serviceSwitch)
+        root.addView(warning)
         setContentView(root)
     }
 
@@ -85,7 +97,7 @@ class MainActivity : Activity() {
         if (consentIntent == null) startFoundationService()
         else {
             waitingForVpnConsent = true
-            vpnConsentLauncher.launch(consentIntent)
+            startActivityForResult(consentIntent, VPN_REQUEST_CODE)
         }
     }
 
@@ -95,12 +107,14 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
         else startService(intent)
         serviceSwitch.isChecked = true
-        refreshStatus()
+        statusText.text = "Starting VPN service…"
+        detailText.text = "Traffic filtering is not implemented."
     }
 
     private fun stopFoundationService() {
         stopService(Intent(this, ScamShieldVpnService::class.java))
-        refreshStatus()
+        statusText.text = "Not protected"
+        detailText.text = "Protection off"
     }
 
     private fun refreshStatus() {
@@ -119,5 +133,10 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val VPN_REQUEST_CODE = 4101
+    }
 }
