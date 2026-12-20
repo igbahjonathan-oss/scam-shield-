@@ -54,3 +54,44 @@ Rule files are read only when explicitly imported by the user or updated through
 - Forwarded DNS uses the underlying network's advertised UDP resolver. Resolver changes while the VPN is running may require restarting ScamShield to refresh the upstream list. If all upstreams fail, DNS requests receive SERVFAIL; the app does not fall back to an unfiltered resolver.
 - Android requires VPN consent and can revoke it at any time. The service clears its state and closes the TUN on revoke, stop, or destruction. A start failure does not create an active-protection status.
 - Unit tests exercise packet parsing and generated replies only. **No live Android device/emulator DNS traffic test has been performed here; do not treat this implementation as demonstrated real-world network protection until such testing confirms permitted queries resolve and blocked queries are denied without affecting ordinary connectivity.**
+
+## Milestone 2B: install and validate on an Android device
+
+The CI workflow uploads a debug APK as the `scamshield-ng-debug-apk` artifact after both the debug build and JVM unit tests succeed. Artifacts are retained for 14 days. This APK is for testing, not a Play Store release.
+
+### Download and install
+
+1. Open the repository's **Actions** tab and select the successful **Android CI** run for the Milestone 2B pull request.
+2. Scroll to **Artifacts** and download `scamshield-ng-debug-apk`.
+3. Extract the ZIP and locate `app-debug.apk`.
+4. Transfer the APK to the Android device and install it. Android may ask you to allow installation from the browser or file manager used to open it. Only install an APK downloaded from this repository's own successful workflow run.
+5. Open ScamShield NG. Keep the app in the foreground during the first test.
+
+### Manual DNS smoke test
+
+These steps test the current DNS-only path. They do not replace automated instrumentation or a packet capture.
+
+1. On the device, set **Private DNS** to **Off** temporarily for this test. A strict Private DNS provider can use DNS-over-TLS and bypass this UDP-only test path. Restore your previous setting after testing.
+2. Open ScamShield NG and add `ads.scamshield.test` using **Block domain**. This is a synthetic test name under the reserved `.test` top-level domain; it is not a real advertising or malicious domain.
+3. Enable **Run DNS-only VPN** and approve Android's VPN connection prompt.
+4. In Termux, install DNS utilities if needed: `pkg install dnsutils`.
+5. Run `nslookup ads.scamshield.test`. Expected result: the DNS response indicates `NXDOMAIN` (the name does not exist).
+6. Run `nslookup example.com`. Expected result: a normal DNS answer with one or more IP addresses.
+7. Run `curl -I --max-time 15 https://example.com`. Expected result: an HTTP response header, showing ordinary HTTPS connectivity still works.
+8. Return to ScamShield NG and turn the VPN off. Confirm the app reports DNS filtering off and repeat the allowed-domain lookup.
+
+If the blocked lookup resolves, or the allowed lookup fails, record the exact command output and device/network details. Do not describe protection as verified until both blocked and allowed lookups behave as expected while the VPN is enabled.
+
+### Lifecycle checks
+
+- Start the VPN and confirm Android shows the VPN key/status indicator.
+- Turn protection off from the app and confirm the VPN indicator disappears.
+- Start it again, then revoke ScamShield's VPN permission from Android's VPN settings. Confirm the app returns to an off state.
+- Re-open ScamShield and confirm it does not show stale active protection.
+
+### Test boundaries
+
+- The CI workflow runs a debug APK build and JVM unit tests; it does not run an Android emulator or a physical-device test.
+- The manual DNS checks depend on the device's active network and Private DNS configuration.
+- Only UDP port 53 requests directed to the VPN's synthetic DNS endpoints are handled. DNS-over-HTTPS, DNS-over-TLS, hardcoded resolvers, TCP DNS, and fragmented packets are outside this milestone.
+- Do not use real malicious domains for testing. The `.test` domain above is reserved for testing.
