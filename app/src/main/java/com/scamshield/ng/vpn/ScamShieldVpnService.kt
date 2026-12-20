@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.VpnService
 import android.os.Build
 import android.os.IBinder
@@ -33,6 +34,7 @@ class ScamShieldVpnService : VpnService() {
     @Volatile private var activeFilter = DomainFilter.fromRules(emptyList(), emptyList())
     private var blocklistRepository: BlocklistRepository? = null
     private var tunnel: ParcelFileDescriptor? = null
+    private var upstreamNetwork: Network? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -75,6 +77,7 @@ class ScamShieldVpnService : VpnService() {
 
     override fun onDestroy() {
         stopTunnel()
+        upstreamNetwork = null
         super.onDestroy()
     }
 
@@ -105,8 +108,9 @@ class ScamShieldVpnService : VpnService() {
 
     private fun startDnsTunnel() {
         val connectivity = getSystemService(ConnectivityManager::class.java)
-        val underlyingNetwork = getUnderlyingNetworks()?.firstOrNull() ?: connectivity.activeNetwork
+        val underlyingNetwork = upstreamNetwork ?: connectivity.activeNetwork
             ?: throw IOException("No active underlying network is available")
+        upstreamNetwork = underlyingNetwork
         val upstreamServers = connectivity.getLinkProperties(underlyingNetwork)?.dnsServers
             ?.filterNot { it.isAnyLocalAddress || it.isMulticastAddress }
             .orEmpty()
@@ -116,7 +120,7 @@ class ScamShieldVpnService : VpnService() {
 
         stopTunnel(removeNotification = false)
         setDnsQueryProcessed(false)
-        setServiceRunning(false)
+        setServiceRunning(this, false)
         val repository = BlocklistRepository(
             File(filesDir, "${BlocklistRepository.DIRECTORY_NAME}/${BlocklistRepository.FILE_NAME}")
         )
@@ -141,7 +145,7 @@ class ScamShieldVpnService : VpnService() {
             onUpstreamFailure = { Log.w(TAG, "Upstream DNS resolution failed", it) }
         )
         tunnelRunning = true
-        setServiceRunning(true)
+        setServiceRunning(this, true)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
         Thread({ processPackets(descriptor, processor) }, "ScamShield-DNS").start()
     }
@@ -179,7 +183,7 @@ class ScamShieldVpnService : VpnService() {
         activeFilter = DomainFilter.fromRules(emptyList(), emptyList())
         blocklistRepository = null
         setDnsQueryProcessed(false)
-        setServiceRunning(false)
+        setServiceRunning(this, false)
         try {
             tunnel?.close()
         } catch (exception: IOException) {

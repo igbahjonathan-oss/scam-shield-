@@ -93,7 +93,7 @@ class MainActivity : Activity() {
         }
         domainInput = EditText(this).apply {
             hint = "example.test"
-            singleLine = true
+            setSingleLine(true)
             textSize = 16f
         }
         val rulesDescription = TextView(this).apply {
