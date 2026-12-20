@@ -39,6 +39,7 @@ The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 - `core/ProtectionState.kt`: pure protection-state model that prevents a running service from being mistaken for active filtering.
 - `vpn/ScamShieldVpnService.kt`: Android `VpnService` lifecycle and foreground notification foundation. No TUN interface or packet engine is created.
 - `app/src/test`: JVM unit tests for protection-state behavior.
+- The app reconciles the persisted VPN service flag with Android's live service state on resume and clears it on stop, revoke, and destroy.
 
 ## Privacy and networking
 

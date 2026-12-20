@@ -1,6 +1,7 @@
 package com.scamshield.ng
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
@@ -11,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 import com.scamshield.ng.core.ProtectionState
+import com.scamshield.ng.core.VpnServiceLifecycle
 import com.scamshield.ng.vpn.ScamShieldVpnService
 
 @Suppress("DEPRECATION")
@@ -112,15 +114,23 @@ class MainActivity : Activity() {
     }
 
     private fun stopFoundationService() {
+        ScamShieldVpnService.setServiceRunning(this, false)
         stopService(Intent(this, ScamShieldVpnService::class.java))
+        serviceSwitch.isChecked = false
         statusText.text = "Not protected"
         detailText.text = "Protection off"
     }
 
     private fun refreshStatus() {
         if (!::statusText.isInitialized) return
-        val running = getSharedPreferences(ScamShieldVpnService.PREFERENCES, MODE_PRIVATE)
+        val preferences = getSharedPreferences(ScamShieldVpnService.PREFERENCES, MODE_PRIVATE)
+        val persistedRunning = preferences
             .getBoolean(ScamShieldVpnService.KEY_SERVICE_RUNNING, false)
+        val actualRunning = isFoundationServiceRunning()
+        val running = VpnServiceLifecycle.reconcile(actualRunning)
+        if (persistedRunning != actualRunning) {
+            ScamShieldVpnService.setServiceRunning(this, actualRunning)
+        }
         val state = ProtectionState(serviceRunning = running)
         statusText.text = if (state.isProtected) "Protection active" else "Not protected"
         detailText.text = state.statusMessage
@@ -130,6 +140,13 @@ class MainActivity : Activity() {
             serviceSwitch.setOnCheckedChangeListener { _, checked ->
                 if (checked) requestVpnConsentAndStart() else stopFoundationService()
             }
+        }
+    }
+
+    private fun isFoundationServiceRunning(): Boolean {
+        val activityManager = getSystemService(ActivityManager::class.java)
+        return activityManager.getRunningServices(Int.MAX_VALUE).any { service ->
+            service.service.className == ScamShieldVpnService::class.java.name
         }
     }
 

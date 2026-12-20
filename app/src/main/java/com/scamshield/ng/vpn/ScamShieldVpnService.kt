@@ -28,22 +28,22 @@ class ScamShieldVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopForeground(STOP_FOREGROUND_REMOVE)
+            setServiceRunning(this, false)
             stopSelf()
             return START_NOT_STICKY
         }
         startForeground(NOTIFICATION_ID, buildNotification())
-        getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_SERVICE_RUNNING, true).apply()
+        setServiceRunning(this, true)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_SERVICE_RUNNING, false).apply()
+        setServiceRunning(this, false)
         super.onDestroy()
     }
 
     override fun onRevoke() {
+        setServiceRunning(this, false)
         stopSelf()
         super.onRevoke()
     }
@@ -71,5 +71,11 @@ class ScamShieldVpnService : VpnService() {
         const val KEY_SERVICE_RUNNING = "vpn_service_running"
         private const val CHANNEL_ID = "scamshield_vpn_foundation"
         private const val NOTIFICATION_ID = 1001
+
+        fun setServiceRunning(context: Context, running: Boolean) {
+            context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_SERVICE_RUNNING, running)
+                .apply()
+        }
     }
 }
