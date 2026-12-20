@@ -1,7 +1,7 @@
 name: Android CI
 on:
   push:
-    branches: [main, milestone-1-foundation]
+    branches: [main, milestone-1-foundation, milestone-2b-device-validation]
   pull_request:
     branches: [main]
 jobs:
