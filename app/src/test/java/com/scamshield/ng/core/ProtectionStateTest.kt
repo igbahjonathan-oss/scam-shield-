@@ -8,14 +8,14 @@ class ProtectionStateTest {
     @Test fun stoppedServiceIsNotProtected() {
         val state = ProtectionState(serviceRunning = false)
         assertFalse(state.isProtected)
-        assertEquals("Protection off", state.statusMessage)
+        assertEquals("DNS filtering off", state.statusMessage)
     }
 
     @Test fun runningServiceIsNotReportedAsProtection() {
         val state = ProtectionState(serviceRunning = true)
         assertFalse(state.isProtected)
         assertEquals(
-            "VPN service running — traffic filtering is not implemented",
+            "DNS-only VPN running; waiting for a DNS query to be processed",
             state.statusMessage
         )
     }
@@ -23,6 +23,10 @@ class ProtectionStateTest {
     @Test fun protectionRequiresBothServiceAndFiltering() {
         assertFalse(ProtectionState(false, true).isProtected)
         assertFalse(ProtectionState(true, false).isProtected)
+        assertEquals(
+            "DNS filtering active for intercepted UDP DNS queries",
+            ProtectionState(true, true).statusMessage
+        )
     }
 
     @Test fun stalePersistedRunningStateIsClearedWhenServiceIsInactive() {
@@ -34,7 +38,7 @@ class ProtectionStateTest {
         assertEquals(false, persistedRunning && running)
         assertFalse(running)
         assertEquals(
-            "Protection off",
+            "DNS filtering off",
             ProtectionState(serviceRunning = running).statusMessage
         )
     }

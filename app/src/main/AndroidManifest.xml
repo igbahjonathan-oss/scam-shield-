@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <application
@@ -21,7 +23,7 @@
             <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-enabled local VPN foundation service; packet filtering is not yet implemented." />
+                android:value="User-enabled local VPN service for DNS filtering of intercepted UDP port 53 queries; other device traffic is not routed through the VPN." />
         </service>
     </application>
 </manifest>
